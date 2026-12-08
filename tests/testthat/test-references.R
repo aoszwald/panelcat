@@ -22,11 +22,12 @@ test_that("references are lazy, cached, refreshable and read-only", {
 
 test_that("variant tables honour masking and non-contiguous SQLite rowids", {
   directory <- fixture_directory()
-  fixture_variants(directory)
+  path <- fixture_variants(directory)
   refs <- code$panelcat_references(directory)
   panel <- fixture_panel()
-  panel$panelBed_input <- data.frame(V1 = "chr1", V2 = 1, V3 = 10)
-  panel$blacklist <- data.frame(V1 = "chr1", V2 = 5, V3 = 5)
+  panel$inputs$targets <- data.frame(V1 = "chr1", V2 = 1, V3 = 10)
+  panel$inputs$mask <- data.frame(V1 = "chr1", V2 = 5, V3 = 5)
+  panel$provenance$references$clinvar <- refs$manifest("clinvar")
   all <- code$panelcat_covered_variants(panel, "clinvar", FALSE, refs)
   masked <- code$panelcat_covered_variants(panel, "clinvar", TRUE, refs)
   expect_setequal(all$ID, c("one", "masked"))

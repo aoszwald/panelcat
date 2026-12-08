@@ -4,7 +4,7 @@ panelcat_dependencies <- function(profile = c("all", "runtime", "analysis", "mai
   profile <- match.arg(profile)
   runtime <- c(
     "shiny", "shinyjs", "ggplot2", "plotly", "DT", "shinyalert",
-    "data.table", "stringr", "tidyr", "dplyr", "htmltools"
+    "data.table", "stringr", "tidyr", "dplyr", "htmltools", "digest"
   )
   cran <- switch(profile,
     runtime = runtime,

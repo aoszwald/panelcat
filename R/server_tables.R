@@ -13,9 +13,7 @@ panelcat_table_outputs <- function(input, output, panels, refs) {
 
   table_exons <- reactive({
     req(input$expanel)
-    panelcat_need_reference(refs, "exons")
-    ex_by_ge_df1 <- refs$read("exons")
-    left_join(panels()[[input$expanel]][["exon_coverage"]], ex_by_ge_df1) %>%
+    panelcat_detail_view(panelcat_exon_details(panels()[[input$expanel]], refs)) %>%
       mutate(covp = 100 * cov_width / width, covtp = 100 * covt_width / width, group_name = as.factor(group_name), transcript = as.factor(transcript), href = paste0("https://www.ncbi.nlm.nih.gov/nuccore/", transcript)) %>%
       setNames(c("gene", "chromosome", "start", "end", "strand", "width", "covered bases", "covered bases, excluding masked", "exon_id", "transcript", "exon", "covered bases %, excluding masked", "covered bases %", "href"))
   })
@@ -53,11 +51,9 @@ panelcat_table_outputs <- function(input, output, panels, refs) {
 
   exoncovd1 <- reactive({
     req(input$exoncovg)
-    panelcat_need_reference(refs, "exons")
-    ex_by_ge_df1 <- refs$read("exons")
-    exoncovd() %>%
-      filter(group_name == input$exoncovg) %>%
-      left_join(ex_by_ge_df1, relationship = "many-to-many")
+    panelcat_detail_view(data.table::rbindlist(lapply(panels()[input$exoncomp_panel], function(panel) {
+      panelcat_exon_details(panel, refs) %>% filter(group_name == input$exoncovg)
+    }), idcol = "panel"))
   })
 
   exoncovd2 <- reactive({
@@ -133,8 +129,7 @@ panelcat_table_outputs <- function(input, output, panels, refs) {
 
   table_muts <- reactive({
     req(input$mutpanel)
-    panelcat_need_reference(refs, "cosmic")
-    panelcat_covered_variants(panels()[[input$mutpanel]], "cosmic", input$hideCmcBl, refs) %>%
+    panelcat_detail_view(panelcat_covered_variants(panels()[[input$mutpanel]], "cosmic", input$hideCmcBl, refs)) %>%
       mutate(
         GENOMIC_MUTATION_ID = panelcat_variant_link(GENOMIC_MUTATION_ID, "https://cancer.sanger.ac.uk/cosmic/search?q="),
         `Mutation Description CDS` = as.factor(`Mutation Description CDS`),
@@ -155,8 +150,7 @@ panelcat_table_outputs <- function(input, output, panels, refs) {
   })
   table_clvmuts <- reactive({
     req(input$clvpanel)
-    panelcat_need_reference(refs, "clinvar")
-    panelcat_covered_variants(panels()[[input$clvpanel]], "clinvar", input$hideClvBl, refs) %>%
+    panelcat_detail_view(panelcat_covered_variants(panels()[[input$clvpanel]], "clinvar", input$hideClvBl, refs)) %>%
       mutate(
         gene = as.factor(gene), CHROM = as.factor(CHROM), clnsig = as.factor(clnsig),
         clnrevstat = as.factor(clnrevstat), ID = panelcat_variant_link(ID, "https://www.ncbi.nlm.nih.gov/clinvar/?term=")
@@ -215,9 +209,7 @@ panelcat_variant_link <- function(id, base) {
   )
 }
 
-panelcat_need_reference <- function(refs, kind) {
-  shiny::validate(shiny::need(
-    refs$available(kind),
-    paste("The", kind, "reference is not installed. Ask the administrator to prepare it; saved panel metrics are available.")
-  ))
+# Reference mismatches are actionable validation messages in a detail view.
+panelcat_detail_view <- function(expression) {
+  tryCatch(force(expression), error = function(e) shiny::validate(shiny::need(FALSE, conditionMessage(e))))
 }

@@ -25,20 +25,20 @@ panelcat_metric_outputs <- function(input, output, panels) {
 
   # X/Y overview stats
   setAB <- reactive(
-    paste(sort(setdiff(panels()[[input$xpanel]][["panelTable"]][["gene"]], panels()[[input$ypanel]][["panelTable"]][["gene"]])), collapse = " ")
+    paste(sort(setdiff(panels()[[input$xpanel]]$results$gene_metrics[["gene"]], panels()[[input$ypanel]]$results$gene_metrics[["gene"]])), collapse = " ")
   )
   isectBA <- reactive(
-    paste(sort(intersect(panels()[[input$xpanel]][["panelTable"]][["gene"]], panels()[[input$ypanel]][["panelTable"]][["gene"]])), collapse = " ")
+    paste(sort(intersect(panels()[[input$xpanel]]$results$gene_metrics[["gene"]], panels()[[input$ypanel]]$results$gene_metrics[["gene"]])), collapse = " ")
   )
   setBA <- reactive(
-    paste(sort(setdiff(panels()[[input$ypanel]][["panelTable"]][["gene"]], panels()[[input$xpanel]][["panelTable"]][["gene"]])), collapse = " ")
+    paste(sort(setdiff(panels()[[input$ypanel]]$results$gene_metrics[["gene"]], panels()[[input$xpanel]]$results$gene_metrics[["gene"]])), collapse = " ")
   )
 
   output$stats <- renderUI({
     req(input$xpanel, input$ypanel)
     tagList(
-      paste0(input$xpanel, ": ", nrow(panels()[[input$xpanel]]$panelTable), " genes"), tags$br(),
-      paste0(input$ypanel, ": ", nrow(panels()[[input$ypanel]]$panelTable), " genes"), tags$br(), tags$br(),
+      paste0(input$xpanel, ": ", nrow(panels()[[input$xpanel]]$results$gene_metrics), " genes"), tags$br(),
+      paste0(input$ypanel, ": ", nrow(panels()[[input$ypanel]]$results$gene_metrics), " genes"), tags$br(), tags$br(),
       paste0("Genes exclusively in Panel ", input$xpanel, ": "), tags$i(setAB()), tags$br(), tags$br(),
       paste0("Genes exclusively in Panel ", input$ypanel, ": "), tags$i(setBA()), tags$br(), tags$br(),
       "Genes shared: ", tags$i(isectBA())
@@ -48,16 +48,27 @@ panelcat_metric_outputs <- function(input, output, panels) {
   # Panel infos -------------------------------------------------------------
 
 
-  output$viewP <- renderText(paste0(
-    "Panel Display Name: ", panels()[[input$panelInspect]][["panelName"]], "\n",
-    "Full Panel Name: ", panels()[[input$panelInspect]][["panelFullName"]], "\n",
-    "Zero-Based Index: ", panels()[[input$panelInspect]][["zeroIndex"]], "\n",
-    "Blacklist provided: ", panelcat_has_mask(panels()[[input$panelInspect]]$blacklist), "\n",
-    "Date analyzed: ", panels()[[input$panelInspect]][["sysTimeCreated"]], "\n",
-    "RefSeq database: ", panels()[[input$panelInspect]][["txdbv"]], "\n",
-    "ClinVar database: ", panels()[[input$panelInspect]][["clvv"]], "\n",
-    "COSMIC CMC database: ", panels()[[input$panelInspect]][["cmcv"]], "\n"
-  ))
+  output$viewP <- renderText({
+    req(input$panelInspect)
+    panel <- panels()[[input$panelInspect]]
+    m <- panel$metadata
+    warnings <- panelcat_panel_warnings(panel)
+    paste(c(
+      paste("Panel:", m$name), paste("Full name:", m$full_name), paste("Analysis date (UTC):", m$created_at),
+      paste("Panel ID:", m$panel_id), paste("Analysis ID:", m$analysis_id), paste("Design ID:", m$design_id),
+      paste("Genome:", m$assembly, paste0("(", m$assembly_status, ")")),
+      paste("Stored coordinates:", m$coordinates, paste0("(", m$coordinate_status, ")")),
+      paste("Mask provided:", panelcat_has_mask(panel$inputs$mask)),
+      paste("Schema:", panel$schema_version, " Calculation:", m$calculation_version, " App:", m$app_version),
+      vapply(names(panel$provenance$references), function(kind) {
+        ref <- panel$provenance$references[[kind]]
+        paste(kind, "reference:", ref$filename, " SHA-256:", if (is.na(ref$sha256)) "not recorded" else ref$sha256)
+      }, character(1)),
+      paste("Exon details:", panel$completeness$exons),
+      "Variant details require the recorded databases; they are not included in the download.",
+      if (length(warnings)) c("", "Data quality / provenance notes:", paste("-", warnings))
+    ), collapse = "\n")
+  })
 
   # panel bars --------------------------------------------------------------
 
@@ -76,18 +87,17 @@ panelcat_metric_outputs <- function(input, output, panels) {
       mutate_at(c("panel", "gene"), as.factor) %>%
       complete(panel, gene)
     bars_cov1 <- left_join(bars_cov1, bars_cov1 %>%
-      replace(is.na(.), 0) %>%
       group_by(gene) %>%
       summarise(
         FC = case_when(
-          input$dtset == "RefSeq coding bases" ~ max(pcb_covp) / min(pcb_covp),
-          input$dtset == "ClinVar mutations" ~ max(clv_covp) / min(clv_covp),
-          input$dtset == "COSMIC mutations" ~ max(cmc_covp) / min(cmc_covp)
+          input$dtset == "RefSeq coding bases" ~ panelcat_max(pcb_covp) / panelcat_min(pcb_covp),
+          input$dtset == "ClinVar mutations" ~ panelcat_max(clv_covp) / panelcat_min(clv_covp),
+          input$dtset == "COSMIC mutations" ~ panelcat_max(cmc_covp) / panelcat_min(cmc_covp)
         ),
         total = case_when(
-          input$dtset == "RefSeq coding bases" ~ max(pcb_tot),
-          input$dtset == "ClinVar mutations" ~ max(clv_tot),
-          input$dtset == "COSMIC mutations" ~ max(cmc_tot)
+          input$dtset == "RefSeq coding bases" ~ panelcat_max(pcb_tot),
+          input$dtset == "ClinVar mutations" ~ panelcat_max(clv_tot),
+          input$dtset == "COSMIC mutations" ~ panelcat_max(cmc_tot)
         ),
         ratio = case_when(
           input$dtset == "RefSeq coding bases" ~ pcb_covp[panel == input$panelbar[1]] / pcb_covp[panel == input$panelbar[2]],
@@ -95,17 +105,17 @@ panelcat_metric_outputs <- function(input, output, panels) {
           input$dtset == "COSMIC mutations" ~ cmc_covp[panel == input$panelbar[1]] / cmc_covp[panel == input$panelbar[2]]
         ),
         max_cov = case_when(
-          input$dtset == "RefSeq coding bases" ~ max(pcb_cov),
-          input$dtset == "ClinVar mutations" ~ max(clv_cov),
-          input$dtset == "COSMIC mutations" ~ max(cmc_cov)
+          input$dtset == "RefSeq coding bases" ~ panelcat_max(pcb_cov),
+          input$dtset == "ClinVar mutations" ~ panelcat_max(clv_cov),
+          input$dtset == "COSMIC mutations" ~ panelcat_max(cmc_cov)
         ),
         max_covp = case_when(
-          input$dtset == "RefSeq coding bases" ~ max(pcb_covp),
-          input$dtset == "ClinVar mutations" ~ max(clv_covp),
-          input$dtset == "COSMIC mutations" ~ max(cmc_covp)
+          input$dtset == "RefSeq coding bases" ~ panelcat_max(pcb_covp),
+          input$dtset == "ClinVar mutations" ~ panelcat_max(clv_covp),
+          input$dtset == "COSMIC mutations" ~ panelcat_max(cmc_covp)
         )
       )) %>%
-      filter(FC >= as.numeric(input$diff_filter) | is.nan(FC))
+      filter(FC >= as.numeric(input$diff_filter) | is.na(FC))
 
     if (input$vsort != "gene") {
       bars_cov1$gene <- reorder(bars_cov1$gene, bars_cov1[[input$vsort]])
@@ -118,9 +128,8 @@ panelcat_metric_outputs <- function(input, output, panels) {
 
   bars_tot <- reactive({
     bars_tot <- bars_cov() %>%
-      replace(is.na(.), 0) %>%
       group_by(gene) %>%
-      summarise(width = max(case_when(
+      summarise(width = panelcat_max(case_when(
         input$dtset == "RefSeq coding bases" ~ pcb_tot,
         input$dtset == "ClinVar mutations" ~ clv_tot,
         input$dtset == "COSMIC mutations" ~ cmc_tot
@@ -213,9 +222,8 @@ panelcat_metric_outputs <- function(input, output, panels) {
 
   genes_tot <- reactive({
     bars_gene() %>%
-      replace(is.na(.), 0) %>%
       group_by(gene) %>%
-      summarise(width = max(case_when(
+      summarise(width = panelcat_max(case_when(
         input$dtsetgenes == "RefSeq coding bases" & input$dtsetrelg == "absolute" ~ pcb_tot,
         input$dtsetgenes == "ClinVar mutations" & input$dtsetrelg == "absolute" ~ clv_tot,
         input$dtsetgenes == "COSMIC mutations" & input$dtsetrelg == "absolute" ~ cmc_tot,
@@ -293,7 +301,7 @@ panelcat_metric_outputs <- function(input, output, panels) {
   nCovPosRate_df <- reactive({
     req(length(panels()) > 0, input$ncovSort)
     nCovPosRate <- data.table(
-      "panel" = unlist(nameList(panels(), "panelName")),
+      "panel" = names(panels()),
       "All genes, with mask" = unlist(nameList(panels(), "cmcNcovPosRateTotal_bl")),
       "All genes, without mask" = unlist(nameList(panels(), "cmcNcovPosRateTotal")),
       "Target genes, with mask" = unlist(nameList(panels(), "cmcNcovPosRate_bl")),

@@ -14,8 +14,10 @@ and starts it at http://SERVER:3838/panelcat/. Run on the target Ubuntu VM.
   --app-dir PATH     Application code (default /srv/shiny-server/panelcat)
   --data-dir PATH    Panels and references (default /var/lib/panelcat)
   --port NUMBER      HTTP port (default 3838)
-  --cores NUMBER     Parallel R package builds (default 2)
+  --cores NUMBER     Parallel R package builds (default 1)
   --runtime-only     Install comparison UI dependencies only
+  --update-packages  Update installed app dependencies and selected OS/R packages
+  --reinstall-packages  Rebuild R app packages and their required dependencies
   --replace-config   Back up and replace an existing unmanaged Shiny Server config
   --help             Show this help
 
@@ -31,8 +33,9 @@ repo_dir=$(cd -- "$script_dir/.." && pwd)
 app_dir=/srv/shiny-server/panelcat
 data_dir=/var/lib/panelcat
 port=3838
-cores=2
+cores=1
 profile=all
+package_mode=missing
 dry_run=false
 replace_config=false
 while (($#)); do
@@ -41,6 +44,10 @@ while (($#)); do
     --dry-run) dry_run=true; shift ;;
     --runtime-only) profile=runtime; shift ;;
     --replace-config) replace_config=true; shift ;;
+    --update-packages|--reinstall-packages)
+      [[ $package_mode == missing ]] || fail "Choose either --update-packages or --reinstall-packages"
+      if [[ $1 == --update-packages ]]; then package_mode=update; else package_mode=reinstall; fi
+      shift ;;
     --app-dir|--data-dir|--port|--cores)
       (($# >= 2)) || fail "$1 needs a value"
       case "$1" in
@@ -71,7 +78,8 @@ Target: Ubuntu 26.04 LTS / amd64
 Source: $repo_dir
 Application: $app_dir
 Data: $data_dir
-R dependencies: $profile (up to $cores build jobs)
+R dependencies: $profile (up to $cores build jobs), mode: $package_mode
+Existing working packages are retained unless updates/reinstallation are requested.
 Shiny Server: 1.5.24.1047, HTTP port $port, path /panelcat/
 Will install OS packages and R, copy code/panels/prepared references,
 write a managed Shiny Server configuration, and restart shiny-server.
@@ -91,9 +99,12 @@ if [[ -f $config ]] && ! grep -q '^# Managed by PanelCat installer$' "$config" &
 fi
 
 export DEBIAN_FRONTEND=noninteractive
+apt_options=(-y --no-install-recommends)
+[[ $package_mode == update ]] || apt_options+=(--no-upgrade)
 apt-get update
-apt-get install -y --no-install-recommends ca-certificates curl gnupg rsync build-essential gfortran \
-  pkg-config libcurl4-openssl-dev libssl-dev libxml2-dev libsqlite3-dev libicu-dev \
+# fs now links against system libuv; missing headers break Shiny and testthat transitively.
+apt-get install "${apt_options[@]}" ca-certificates curl gnupg rsync build-essential gfortran \
+  pkg-config libuv1-dev cmake autoconf automake libtool libcurl4-openssl-dev libssl-dev libxml2-dev libsqlite3-dev libicu-dev \
   zlib1g-dev libbz2-dev liblzma-dev libpng-dev libjpeg-dev libtiff-dev \
   libfontconfig1-dev libfreetype6-dev libharfbuzz-dev libfribidi-dev \
   libgit2-dev libglpk-dev libgsl-dev libudunits2-dev libzstd-dev libdeflate-dev
@@ -107,29 +118,39 @@ chmod 0644 /etc/apt/keyrings/panelcat-cran.gpg
 printf '%s\n' 'deb [arch=amd64 signed-by=/etc/apt/keyrings/panelcat-cran.gpg] https://cloud.r-project.org/bin/linux/ubuntu resolute-cran40/' \
   > /etc/apt/sources.list.d/panelcat-cran.list
 apt-get update
-apt-get install -y --no-install-recommends r-base r-base-dev
+apt-get install "${apt_options[@]}" r-base r-base-dev
+pkg-config --exists libuv || fail "libuv development files are not visible to pkg-config"
 
 # Use the system site library, not root's private library, so shiny can load it.
 install -d -m 0755 /usr/local/lib/R/site-library
+r_options=()
+[[ $package_mode == missing ]] || r_options+=("--$package_mode")
 R_LIBS_USER=/usr/local/lib/R/site-library PANELCAT_INSTALL_CORES="$cores" \
-  Rscript "$repo_dir/scripts/install_dependencies.R" "$profile"
+  PANELCAT_INSTALL_LOG_DIR=/var/log/panelcat-install \
+  Rscript "$repo_dir/scripts/install_dependencies.R" "$profile" "${r_options[@]}"
 
 # Posit's documented Ubuntu binary is also used on newer Ubuntu LTS releases.
 # https://docs.posit.co/shiny-server/#installation
-curl --fail --location --retry 3 \
-  https://download3.rstudio.org/ubuntu-20.04/x86_64/shiny-server-1.5.24.1047-amd64.deb \
-  -o "$temp_dir/shiny-server.deb"
-chmod 0755 "$temp_dir"
-chmod 0644 "$temp_dir/shiny-server.deb"
-apt-get install -y "$temp_dir/shiny-server.deb"
+shiny_version=$(dpkg-query -W -f='${Version}' shiny-server 2>/dev/null || true)
+shiny_status=$(dpkg-query -W -f='${Status}' shiny-server 2>/dev/null || true)
+if [[ $shiny_status != 'install ok installed' ]] || { [[ $package_mode == update ]] && dpkg --compare-versions "$shiny_version" lt 1.5.24.1047; }; then
+  curl --fail --location --retry 3 \
+    https://download3.rstudio.org/ubuntu-20.04/x86_64/shiny-server-1.5.24.1047-amd64.deb \
+    -o "$temp_dir/shiny-server.deb"
+  chmod 0755 "$temp_dir"
+  chmod 0644 "$temp_dir/shiny-server.deb"
+  apt-get install -y "$temp_dir/shiny-server.deb"
+else
+  printf 'Keeping installed Shiny Server %s\n' "$shiny_version"
+fi
 id shiny >/dev/null
 
 install -d -m 0755 "$app_dir" "$app_dir/scripts"
 install -d -m 0750 -o root -g shiny "$data_dir" "$data_dir/panels" "$data_dir/db_ori"
 # Explicit allowlist: do not deploy .git, local history, licensed raw data, or app_full.R.
-rsync -a --chown=root:root --chmod=D755,F644 "$repo_dir/R" "$app_dir/"
+rsync -a --chown=root:root --chmod=D755,F644 "$repo_dir/R" "$repo_dir/docs" "$app_dir/"
 install -m 0644 "$repo_dir/app.R" "$repo_dir/cats.png" "$repo_dir/LICENSE.md" "$repo_dir/README.md" "$app_dir/"
-install -m 0644 "$repo_dir/scripts/prepare_references.R" "$repo_dir/scripts/install_dependencies.R" "$app_dir/scripts/"
+install -m 0644 "$repo_dir/scripts/prepare_references.R" "$repo_dir/scripts/install_dependencies.R" "$repo_dir/scripts/panel_files.R" "$app_dir/scripts/"
 rsync -a --chown=root:shiny --chmod=D750,F640 --include='*.panel' --exclude='*' "$repo_dir/panels/" "$data_dir/panels/"
 shopt -s nullglob
 for file in "$repo_dir"/txdb_*.rds "$repo_dir"/exdb_*.rds "$repo_dir"/clvmd5_*.rds \

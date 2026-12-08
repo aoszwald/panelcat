@@ -67,11 +67,11 @@ panelcat_help_outputs <- function(input, output, admin = FALSE) {
     HTML(paste0(
       "Upload a tab-delimited target region file using GRCh37/hg19 coordinates (1).<br>",
       "Check the file's coordinate convention: BED starts are zero-based. The Zero-Indexed checkbox (2) applies to both the target and mask file.<br>",
-      "Choose a unique abbreviation (3) and an optional full panel name (4).<br>",
+      "Choose an abbreviation (3) and an optional full panel name (4).<br>",
       "If the file contains header or footer rows, specify the data rows as start,end (5). ",
       "If its first three columns are not chromosome,start,end, specify their column numbers in that order (6).<br>",
       "Use the same approach for an optional mask file (7–9), then start the analysis (10).<br>",
-      "Download the processed panel (11) to keep it, or upload a previously processed panel (12). Uploads are available only in this session.<br>",
+      "Download the processed panel (11) to keep it, or upload a previously processed panel (12). Uploads are available only in this session. The Panels tab also offers downloads and data quality notes.<br>Gene results and new exon annotations are stored in the file; variant tables require the recorded reference databases.<br>",
       if (admin) paste0(
         "New analyses are saved to the local catalogue. UPDATE ALL (13) prepares references and creates new versions of loaded panels. ",
         "Provide a current licensed GRCh37 COSMIC export before updating COSMIC."

@@ -26,7 +26,7 @@ Rscript -e 'shiny::runApp(".")'
 
 The same R scripts work on Windows after installing R and the matching Rtools if packages need compilation. RStudio is optional. In RStudio, open the repository as a project and run `source("panelcat_packages.R")` once, then use **Run App** on `app.R`.
 
-Package installation is explicit: neither app entry point installs packages, downloads databases, or starts an update during startup. The supplied `.panel` files are enough to compare gene metrics. Exon details, variant tables and new analyses require the corresponding prepared reference files.
+Package installation is explicit: neither app entry point installs packages, downloads databases, or starts an update during startup. The supplied `.panel` files are enough to compare gene metrics. New bundles also include exon/transcript details. Legacy exon views and variant tables require the exact references recorded by the panel; new analyses require prepared references.
 
 For a smaller comparison-only installation, use `Rscript scripts/install_dependencies.R runtime`. Install `all` later to enable analysis and reference maintenance.
 
@@ -51,11 +51,30 @@ sudo bash scripts/install_server.sh --runtime-only
 bash scripts/install_server.sh --help
 ```
 
-The default installs all dependencies, including maintenance tools and the small test suite. `--cores` limits concurrent package compilation; reduce it to `1` on a small VM. Compiling Bioconductor dependencies can take a substantial amount of time and memory. The application opens much faster than the one-time installation.
+The default installs all dependencies, including maintenance tools and the small test suite. Compilation defaults to one job for small VMs; `--cores` can raise the limit. Compiling Bioconductor dependencies can take a substantial amount of time and memory. The application opens much faster than the one-time installation.
 
 Only application code, `.panel` files, and prepared reference files are deployed. Git metadata, local history, raw COSMIC exports and the maintenance entry point are excluded. Application code and stored data are owned by root; the Shiny service can read them, while uploads and new analyses remain private to the browser session. They are downloadable but are not written into the shared catalogue.
 
-Rerunning the installer refreshes deployed code and copies supplied data without deleting older panel/reference files. It backs up the Shiny Server configuration before replacing it. If an existing configuration was not created by this installer, it stops before changing the machine; `--replace-config` explicitly allows replacement after you have reviewed the existing configuration. Existing users are disconnected when the service restarts.
+Rerunning the installer refreshes deployed code and copies supplied data without deleting older panel/reference files. Installed, loadable R packages and their required dependencies are skipped. Missing/broken packages and versions below a required minimum are installed or repaired; unrelated packages are not updated. Installed OS packages are kept by default (`apt --no-upgrade`, although satisfying a new dependency may require related package changes). An installed Shiny Server is reused without downloading its `.deb` again.
+
+```bash
+# Resume after an interrupted/failed installation; working packages are skipped:
+sudo bash scripts/install_server.sh --cores 1
+# Explicitly update app R dependencies and the selected OS/R packages:
+sudo bash scripts/install_server.sh --update-packages
+# Explicitly rebuild app R packages and their required dependency closure:
+sudo bash scripts/install_server.sh --reinstall-packages
+# Check local R dependencies without installing or consulting repositories:
+Rscript scripts/install_dependencies.R all --check
+```
+
+The R-only installer also accepts `--update` and `--reinstall`. These options are mutually exclusive. Build logs and a final package-load report are kept under `/var/log/panelcat-install/` by the server installer, or `install-logs/` for the local R script. Set `PANELCAT_INSTALL_LOG_DIR` to change the latter. Package checks run in a fresh R process so a stale loaded namespace cannot hide a failed installation.
+
+If installation fails with **“Package libuv was not found”**, the missing system package is `libuv1-dev`; the updated installer includes it and checks `pkg-config --exists libuv` before installing R packages. This is required by the current [fs package build configuration](https://raw.githubusercontent.com/r-lib/fs/main/configure), a dependency used by Shiny and testthat. For an existing failed VM, `sudo apt-get install -y libuv1-dev` followed by rerunning the installer resumes the work.
+
+Run the installer directly in a terminal. On Ubuntu 26.04, avoid wrapping `sudo` in a `tee` pipeline: sudo-rs job-control issues can leave `apt-get` stopped at a libc trigger. If that happens, inspect process state from a second SSH session before starting another package manager.
+
+The installer backs up the Shiny Server configuration before replacing it. If an existing configuration was not created by this installer, it stops before changing the machine; `--replace-config` explicitly allows replacement after you have reviewed the existing configuration. Existing users are disconnected when the service restarts.
 
 Shiny Server keeps the R worker alive after its first request (`app_idle_timeout 0`) to avoid repeated cold starts. Logs are in `/var/log/shiny-server/panelcat` and `journalctl -u shiny-server`.
 
@@ -99,17 +118,34 @@ For local maintenance with a UI:
 Rscript -e 'shiny::runApp("app_full.R")'
 ```
 
-This uses the same application as `app.R`, with persistent saving and **UPDATE ALL** enabled. Keep it local. Updates create new timestamped panel versions and refresh the current session. A public deployment always runs `app.R`, whose server does not register the update handler.
+This uses the same application as `app.R`, with persistent saving and **UPDATE ALL** enabled. Keep it local. Updates create new analysis snapshots, retain their parent IDs, and refresh the current session. Existing snapshots are retained. A public deployment always runs `app.R`, whose server does not register the update handler.
 
 ## New panel analysis
 
 Use GRCh37/hg19 target regions. Upload a tab-separated BED/text file with chromosome, start, end columns. Chromosomes need the `chr` prefix. Extra columns are allowed; specify the desired column order when needed. For files with header/metadata lines, specify the first data row (or `start,end`). Invalid rows, columns and coordinates produce an error before analysis starts.
 
-The **Zero-Indexed** checkbox applies to both the target and mask file: BED start coordinates are converted to one-based inclusive starts once, while end coordinates stay unchanged. Choose a unique panel abbreviation and optionally a full name. After analysis, download the `.panel` result if you want to keep it. Uploading a processed panel adds it only to your session, even in maintenance mode; new analyses in `app_full.R` are saved to the catalogue.
+The **Zero-Indexed** checkbox applies to both the target and mask file: BED start coordinates are converted to one-based inclusive starts once, while end coordinates stay unchanged. Choose a panel abbreviation and optionally a full name. After analysis, download the `.panel` result if you want to keep it. Uploading a processed panel adds it only to your session, even in maintenance mode; new analyses in `app_full.R` are saved to the catalogue.
 
-Existing processed panels remain unchanged. The newest `name_YYYYMMDD_HHMMSS.panel` is loaded for each filename prefix, including names with underscores. Incompatible or corrupt files are skipped with a warning instead of preventing the app from opening. The current supported panel format is version 29.
+New exports use the **schema-1 `.panel` bundle**, a single compressed RDS file. It records stable panel/design/analysis IDs, the analysis date, input coordinates, original-file attachments, gene results, exon annotations, calculation version and reference SHA-256 checksums. Downloading and reuploading a bundle preserves its identity and date. Distinct analyses with the same name can coexist in a session.
 
-Old processed masks may reflect historical coordinate handling. Re-analysis from the original BED inputs is needed to apply the corrected zero-based conversion; **UPDATE ALL** reuses stored normalised coordinates and cannot infer or repair historical input conventions.
+The **Panels** tab provides a download button and provenance/data quality notes. The public app never publishes uploads to the shared catalogue. The catalogue selects the latest embedded analysis date per panel ID; filenames and download dates do not determine recency.
+
+Legacy version-29 panels are imported automatically without changing their saved results. Their original archive is retained as an attachment, including additional target/mask annotations. Missing historical checksums, uncertain coordinate conventions and inconsistent historical counts are reported. Export can embed legacy exon details when the exact named RefSeq file is available; this creates a linked derivative without recalculating metrics. Variant databases are not embedded. A checksum mismatch or missing recorded reference prevents that detail view instead of substituting newer data.
+
+Old processed masks may reflect historical coordinate handling. Re-analysis from the original BED inputs is needed to apply the corrected zero-based conversion; **UPDATE ALL** reuses stored normalised coordinates and preserves the historical uncertainty. It does not repair input conventions.
+
+For format details, metric definitions, portability limits and migration steps, see [the panel format and migration guide](docs/panel-format.md). Optional offline tools:
+
+```bash
+# Audit all snapshots, including historical versions:
+Rscript scripts/panel_files.R audit panels
+# Convert into a separate directory; no recalculation or source overwrite:
+Rscript scripts/panel_files.R convert panels panels-v1
+# Also embed legacy exon metadata when matching references exist in this checkout:
+Rscript scripts/panel_files.R convert panels panels-v1-with-exons .
+```
+
+Conversion is optional: the app reads both formats. Keep originals as your archive. For a converted deployment, install first, then replace the deployed `panels/` directory with a reviewed converted catalogue as described in the guide. Prepared reference files remain in their current formats. SQLite storage for the panel catalogue is deferred; the present workload does not justify losing the simple one-file exchange workflow.
 
 ## Development
 
@@ -122,4 +158,4 @@ bash scripts/install_server.sh --dry-run
 
 The tests use bundled panels and tiny temporary reference fixtures; they do not download data or modify the real catalogue. See [the review and validation notes](docs/code-review.md) for findings, measurements and remaining work.
 
-`app.R` and `app_full.R` are thin entry points. `R/bootstrap.R` wires together the dependency list, panel catalogue, lazy reference store, UI, server output groups, analysis function and maintenance tools. UI comparisons do not require loading Bioconductor. New analysis and UPDATE ALL share `R/analysis.R` and continue to produce the existing `.panel` list structure. A data-model migration is deliberately deferred.
+`app.R` and `app_full.R` are thin entry points. `R/bootstrap.R` wires together the dependency list, panel catalogue, lazy reference store, UI, server output groups, analysis function and maintenance tools. UI comparisons do not require loading Bioconductor. New analysis and UPDATE ALL share `R/analysis.R`. `R/panel_format.R` defines the portable schema, validation and legacy adapter; `R/panels.R` handles catalogue selection and atomic publication. Stored tables use base R data frames, so reading a bundle does not require Bioconductor.

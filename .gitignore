@@ -10,3 +10,6 @@ cmc_export.*
 /non_commit
 /manu
 .Rproj.user
+
+# Local dependency build logs
+/install-logs/

@@ -1,6 +1,6 @@
 # Code review and validation
 
-This pass covers application structure, startup, focused correctness fixes and server installation. It preserves the version-29 `.panel` list format and does not migrate or rewrite the stored panels. Existing uncommitted changes were used as the starting point; unrelated licence/data changes were left alone.
+The initial refactor covered application structure, startup, focused correctness fixes and server installation while preserving version-29 files. The subsequent storage and installer pass is documented below and in [the format guide](panel-format.md). Original panel and reference files have not been overwritten. Measurements and validation counts in the initial sections refer to that first pass.
 
 ## Findings addressed
 
@@ -53,7 +53,7 @@ Additional manual `testServer` checks exercised column plots, gene plots, mutati
 - Live RefSeq/ClinVar downloads and full COSMIC reprocessing have not been run against the large local datasets. Reference writers use temporary files and atomic renames, and ClinVar is checked against its published MD5. Updates across several reference files/panels are not a single transaction; if an update fails midway, new timestamped files may already exist. Review the error and restart/retry maintenance before publishing the refreshed catalogue.
 - The tests validate application behavior and specific counting regressions, not the scientific validity of all coverage and mutation-rate calculations. Real-data Plotly bar rendering works but emits upstream warnings about a `mode` attribute; browser visual regression tests are not included.
 - Historical mask coordinates cannot be inferred reliably from the stored lists. UPDATE ALL reuses stored normalised inputs. Reanalyse from the original target/mask files to apply the corrected BED convention.
-- The processed-panel schema, database-version provenance, stale annotations, transcript/exon representation, scientific metric definitions and migration strategy remain for the later data-structure review. No existing `.panel` or prepared reference files were changed by this pass.
+- The storage follow-up below now addresses schema/provenance, matching reference annotations and migration. A broader scientific review of the reference content and mutation-rate interpretation remains separate. No original `.panel` or prepared reference files were changed.
 
 ## External installation/API references
 
@@ -61,3 +61,39 @@ Additional manual `testServer` checks exercised column plots, gene plots, mutati
 - [Posit's Shiny Server installation guide](https://docs.posit.co/shiny-server/#installation): Ubuntu binary, architecture, service and R requirements.
 - [Bioconductor txdbmaker](https://bioconductor.org/packages/release/bioc/html/txdbmaker.html): supported RefSeq import API.
 - [HGNChelper symbol checking](https://waldronlab.io/HGNChelper/reference/checkGeneSymbols.html): packaged symbol mapping and ambiguous matches.
+
+## Storage and installer follow-up
+
+Schema 1 separates metadata/provenance, normalized coordinates, compressed source attachments and results. New snapshots include exon/transcript mappings and reference SHA-256 hashes. A legacy adapter preserves old scientific values and keeps the original archive bytes; numerical inconsistencies and unverifiable historical inputs/references are exposed as notes. Unsupported or corrupt bundles fail validation. Reference-dependent views use the recorded version and never fall back to the newest database. Legacy export can add matching exon metadata as an explicitly linked derivative.
+
+Panel, design and analysis identities are independent of export filenames. Selection uses embedded analysis dates, duplicate imports are idempotent, same-name histories can coexist, and saving refuses conflicting existing files. The offline tool audits, converts all historical versions to a separate directory, and extracts original inputs. Existing files need no immediate migration. SQLite catalogue storage remains deferred.
+
+New calculation version `2.0.0` fixes missing zero counts for fully masked/no-mask genes, uses gene-keyed exon totals, deduplicates gene/variant identities and represents zero-denominator percentages as `NA`. Historical values are not repaired. The format guide describes retained scientific limitations, including exon spans versus strictly coding bases and the COSMIC frequency-sum interpretation.
+
+### Follow-up measurements
+
+Using three fresh R processes per configuration on this machine, with all 26 archives present and 13 latest snapshots selected:
+
+| Catalogue | Runs (seconds) | Median |
+| --- | --- | --- |
+| Original archives, adapted and validated on startup | 5.033, 4.816, 4.811 | 4.816 s |
+| Schema-1 copies produced by offline conversion | 2.650, 2.584, 2.572 | 2.584 s |
+
+These measurements include runtime packages, catalogue loading/validation and UI construction, not browser rendering or reference-dependent features. No genomics namespace loaded at startup. Schema-1 copies here retain external exon references, matching the original archive completeness. The previous refactor's 2.350 s measurement read only the 13 newest files and did not perform the new provenance/integrity work. Legacy compatibility now reads historical metadata too and normalizes selected archives, so converting the catalogue avoids that extra startup cost. The original pre-refactor baseline was 11.934 s.
+
+The 13 selected adapted snapshots occupy approximately 11.8 MiB versus 58.3 MiB for their original expanded R objects. This includes compressed legacy attachments but excludes optional reference caches. Embedded exon annotations add size. The first legacy exon export still pays the cost of loading/deriving metadata from the matching RefSeq; an enriched or newly analysed bundle avoids that dependency on later use.
+
+### Follow-up verification
+
+The full suite now has 17 tests and 201 passing assertions.
+
+- Converted all 26 repository archives into a temporary directory, with no errors; verified preservation of gene metrics, inputs and original-archive extraction.
+- Exercised schema/identity/integrity checks, zero/unknown counts, same-name history, embedded-date selection with invalid-latest fallback, and refusal to substitute missing/mismatched reference databases.
+- Verified standalone embedded exon details, including RefSeq identifiers without standard transcript names, and idempotent re-export.
+- Reanalysed CHPv2 against the installed real references in a temporary test session: 52 genes and 4,782 exon annotations, no numerical validation issues. No reference or catalogue writes occurred. This is a regression/smoke check, not validation of all biological assumptions.
+- Preserved session isolation, reactive comparisons, empty-installation rendering and lazy startup tests.
+- Installer Bash syntax and default/update/reinstall dry runs pass. A real runtime dependency rerun checked 80 loadable packages and performed no installation or repository lookup. Unit checks cover missing/broken transitive dependencies, minimum versions, explicit updates/reinstalls and clean-process load verification.
+
+The Ubuntu installation failure was traced to missing `libuv1-dev`, now required by the current `fs` build and used transitively by Shiny and testthat. The installer installs and checks it, includes build tooling, and logs failed builds/load reports. It skips healthy R packages by default, keeps installed OS packages unless updates are requested (subject to dependency resolution), and reuses installed Shiny Server. `--update-packages` and `--reinstall-packages` explicitly select other R package modes. Full deployment on the user's Ubuntu VM still needs the rerun there; local dry runs do not establish that the VM installation succeeded.
+
+Reference: [fs build configuration](https://raw.githubusercontent.com/r-lib/fs/main/configure), [Ubuntu 26.04 libuv development package](https://packages.ubuntu.com/resolute/libuv1-dev).

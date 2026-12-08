@@ -3,12 +3,12 @@ source(file.path(root, "R", "bootstrap.R"))
 code <- panelcat_load_code(root)
 code$panelcat_load_packages()
 
-fixture_panel <- function(name = "Fixture") {
-  files <- code$panelcat_latest_panels(file.path(root, "panels"))
-  panel <- readRDS(files[1])
+fixture_legacy <- function(name = "Fixture") {
+  panel <- readRDS(sort(list.files(file.path(root, "panels"), pattern = "CHPv2.*panel$", full.names = TRUE))[1])
   panel$panelName <- name
   panel
 }
+fixture_panel <- function(name = "Fixture") code$panelcat_upgrade_panel(fixture_legacy(name))
 
 fixture_directory <- function() {
   path <- tempfile("panelcat-test-")

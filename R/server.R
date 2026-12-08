@@ -22,6 +22,9 @@ panelcat_server <- function(loaded, refs, root, admin = FALSE) {
       if (!length(loaded$panels)) {
         showNotification("No saved panels found. Upload a processed .panel file or create a new analysis.", duration = NULL)
       }
+      if (any(vapply(loaded$panels, function(panel) length(panelcat_panel_warnings(panel)) > 0L, logical(1)))) {
+        showNotification("Some saved panels have historical data quality or provenance notes. Review them in Panels before comparing results.", type = "warning", duration = NULL)
+      }
       if (panelcat_reference_conflict(loaded$panels)) {
         showNotification("Saved panels were analysed with different reference database versions.", type = "warning", duration = NULL)
       }

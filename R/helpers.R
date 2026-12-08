@@ -1,8 +1,10 @@
 panelcat_colors <- function(n) grDevices::hcl.colors(n, palette = "Dark 3")
-nameList <- function(lst, n) lapply(lst, `[[`, n)
+panelcat_max <- function(x) if (all(is.na(x))) NA_real_ else max(x, na.rm = TRUE)
+panelcat_min <- function(x) if (all(is.na(x))) NA_real_ else min(x, na.rm = TRUE)
+nameList <- function(lst, n) lapply(lst, panelcat_field, field = n)
 
 panelcat_bind <- function(panels, selected, field) {
-  data.table::rbindlist(lapply(panels[selected], `[[`, field), idcol = "panel", fill = TRUE)
+  data.table::rbindlist(lapply(panels[selected], panelcat_field, field = field), idcol = "panel", fill = TRUE)
 }
 
 reverse_legend_labels <- function(plotly_plot) {
@@ -32,11 +34,10 @@ remove_alpha_legend <- function(plotly_plot, inputP) {
 }
 
 panelcat_scatter <- function(xpanel, ypanel, xmetric, ymetric) {
-  x <- data.frame(gene = xpanel$panelTable$gene, x = xpanel$panelTable[[xmetric]])
-  y <- data.frame(gene = ypanel$panelTable$gene, y = ypanel$panelTable[[ymetric]])
+  x <- data.frame(gene = xpanel$results$gene_metrics$gene, x = xpanel$results$gene_metrics[[xmetric]])
+  y <- data.frame(gene = ypanel$results$gene_metrics$gene, y = ypanel$results$gene_metrics[[ymetric]])
   result <- merge(x, y, by = "gene", all = TRUE, sort = FALSE)
-  result$x[is.na(result$x)] <- 0
-  result$y[is.na(result$y)] <- 0
+  # Missing/unknown measurements remain NA; they are not zero coverage.
   result
 }
 

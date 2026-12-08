@@ -80,7 +80,8 @@ panelcat_ui <- function(admin = FALSE) {
       ),
       conditionalPanel(
         condition = "input.test=='Panels'",
-        uiOutput("sel_panelInspect")
+        uiOutput("sel_panelInspect"),
+        downloadButton("download_panel", "Download panel")
       ),
       conditionalPanel(
         condition = "input.test=='New analysis'",
@@ -153,7 +154,7 @@ panelcat_ui <- function(admin = FALSE) {
           plotlyOutput("nCovPosRate")
         ),
         tabPanel(
-          "Panels", span("Inspect previously analyzed panels, including time stamps (i.e. versions) of the reference databases."),
+          "Panels", span("Inspect analysis dates, reference versions, and data quality notes. Download a panel to keep or share it."),
           verbatimTextOutput("viewP")
         ),
         tabPanel(

@@ -3,11 +3,13 @@
 panelcat_load_code <- function(root = ".") {
   env <- new.env(parent = globalenv())
   files <- c(
-    "dependencies.R", "panels.R", "helpers.R", "references.R", "analysis.R",
+    "dependencies.R", "panel_format.R", "panels.R", "helpers.R", "references.R", "analysis.R",
     "maintenance.R", "ui.R", "server_help.R", "server_metrics.R",
     "server_tables.R", "server_analysis.R", "server.R"
   )
   for (file in files) sys.source(file.path(root, "R", file), envir = env)
+  code_files <- c("bootstrap.R", files)
+  env$PANELCAT_CODE_SHA256 <- env$panelcat_hash(setNames(vapply(file.path(root, "R", code_files), env$panelcat_file_hash, character(1)), code_files))
   env
 }
 
