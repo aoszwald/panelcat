@@ -1,70 +1,125 @@
-# PanelCat ReadMe
-1. [Disclaimer](#disclaimer)
-2. [Introduction](#introduction)
-3. [Installation - Windows](#installation---windows)
-4. [Installation - Linux](#installation---linux)
-5. [Installation on your own Shiny server](#installation-on-your-own-shiny-server)
-6. [New panel analysis](#new-panel-analysis)
-7. [Advanced](#advanced)
+# PanelCat
+
+Compare NGS panel target regions and coverage against GRCh37 reference annotations.
+
+- [Run locally](#run-locally)
+- [Install on Ubuntu 26.04.1](#install-on-ubuntu-26041)
+- [Reference databases](#reference-databases)
+- [New panel analysis](#new-panel-analysis)
+- [Development](#development)
+
 ## Disclaimer
 - PanelCAT uses specifications of NGS panels (target region files) and public scientific databases (RefSeq, ClinVar, COSMIC) to visualise and compare target regions of NGS Panels. PanelCAT is intended to inform researchers on panel target regions by providing a visualisation of existing data, and to assist in researchers' choice of NGS panels for experimental purposes. The results of PanelCAT are not suggestions for any specific product or manufacturer. The results of this software are for informational use only, research use only, and come with absolutely no guarantee of any form. The results provided by PanelCAT are highly dependent on the input, and on external databases, which are not controlled by PanelCAT.
 - The results of this software are NOT intended for medical purposes, e.g., medical advice, diagnosis, prevention, or treatment decisions. As such, this software is NOT intended to assist in a medical setting in determining, e.g., physiological and pathological states, congenital conditions or predisposition, recipient safety or compatibility, treatment response or interactions, or in monitoring therapeutic measures.
 - Medical tests may only performed by certified and authorised professionals, using devices in accordance with EU 745/2017 (MDR) or EU 746/2017 (IVDR). This software is intended for research-use only and does NOT constitute a medical device according to EU 745/2017 (MDR), and does NOT constitute an in-vitro diagnostic medial device, or an accessory for an in vitro diagnostic medical device, according to EU 746/2017 (IVDR)
 ## Introduction
-- NGS panels are widely used many areas of biological research. However, correct interpretation of variant calls often requires detailed understanding of the panel target regions. For instance, you may need to know precisely what portion of genes (and more specifically, which exons, or known mutations) are targeted by specific panels. It is useful to directly compare between panels that are available at your lab. PanelCAT (online available at http://panelcat.net) is an open-source tool to analyse, visualise and compare NGS panel target regions. PanelCAT uses R and ShinyR, and is provided per AGPL-3 license. PanelCat is NOT a clinically validated tool and designed for RESEARCH USE ONLY. 
+- NGS panels are widely used many areas of biological research. However, correct interpretation of variant calls often requires detailed understanding of the panel target regions. For instance, you may need to know precisely what portion of genes (and more specifically, which exons, or known mutations) are targeted by specific panels. It is useful to directly compare between panels that are available at your lab. PanelCAT (online available at http://panelcat.net) is an open-source tool to analyse, visualise and compare NGS panel target regions. PanelCAT uses R and ShinyR, and is provided per AGPL-3 license. PanelCat is NOT a clinically validated tool and designed for RESEARCH USE ONLY.
 - Regarding BED file format and zero-based indexed coordinates, see https://en.wikipedia.org/wiki/BED_(file_format)#Coordinate_system.
-## Installation - Windows
-- Install R Statistics (https://cran.rstudio.com/) and R Studio (https://posit.co/download/rstudio-desktop/).
-- Perform either of the following (A if you have, or want to use, Git version control software, or B if you do not):
-- A) Install Git (https://git-scm.com/download/win), open R Studio and clone the repository into an R Project (File -> New Project -> Version Control -> Git -> Repository URL: https://github.com/aoszwald/panelcat -> Create project as subdirectory of: [Choose a folder you have read and write access to] -> Create Project. 
-- B) On the github repository, click the green "code" button, then "Download ZIP". Extract the folder "panelcat_main" and its contents in a location of your choice with read and write access. 
-- You may wish to rename the directory from "panelcat_main" to "panelcat" for simplicity.
-Open R Studio and create a new R project in the panelcat_main directory that contains App.R: File -> New Project -> Existing Directory -> Browse (and choose the panelcat_main directory containing "App.R" and the rest of the extracted files) -> Create Project.
-- Register an account at https://cancer.sanger.ac.uk/cosmic/register.  Please take note of the COSMIC license conditions for private and institutional users. 
-- Use your account to log in and download the COSMIC Cancer Mutation Census data from https://cancer.sanger.ac.uk/cosmic/download. Scroll down the list of files to "Cancer Mutation Census" and then press "All data CMC". Be sure to download the Genome GRCh37 version!
-- Using your archive software (e.g. 7zip), extract the contents of the downloaded .tar file and then extract the contents of the .gz file contained within. You may need an archive manager tool like 7zip to open the file. In Windows 11, it seems to be possible using the windows folder explorer.
-- Place the cmc_export.tsv file into the pre-existent db_ori subdirectory of the PanelCat R project directory. 
-- The software has been tested with R version 4.2 and 4.3. If you are using R 4.1 or earlier, you will need to update R (see https://www.r-bloggers.com/2022/01/how-to-install-and-update-r-and-rstudio/ for help). If you are using R 4.2 or 4.3, ensure that your base packages are current by entering the following command in the console window:
-```R
-update.all(ask = F)
+## Run locally
+
+Install R (4.4 or newer; development checks use 4.5.3), then run these commands from the repository root:
+
+```bash
+Rscript scripts/install_dependencies.R all
+Rscript -e 'shiny::runApp(".")'
 ```
 
-- In R Studio, open the file app_full.R. In the right top corner of the window where the opened file is displayed, press the "Run App" button (with the green Arrow). Upon first start, R Studio will install the required packages (This will take a while). Be sure to confirm any prompts about updates with "Yes".
-- Once the App starts, it will begin by downloading and processing the RefSeq database. This may take a few minutes. If the network connection is lost during this or the following update steps, the application may terminate unexpectedly.
-- Go to Tab "New Analysis" -> UPDATE ALL (at the bottom of the left side panel). PanelCat will acquire current RefSeq and Clinvar databases, and process the COSMIC CMC database. Processing the COSMIC database will take quite some time because the gene names will be updated (and this step is slow).
-- PanelCat will then update all pre-supplied panel analyses using the updated databases.
-- The cmc_export.tsv file may be deleted after this step is complete.
-- The "app_full.R" file contains scripts to update databases and permanently save panel analyses. You should use this file only if you are running it on a local device. However, once you have downloaded current databases, you may also use "app.R" if you do not care about saving new analyses permanently, it will start a little bit faster.
-## Installation - Linux
-- You can use the same steps as described above for Windows, but you may need to install additional Linux packages first. For example, if using Ubuntu, go into terminal and install the packages libcurl4-openssl-dev, libssl-dev, xml2-config and libxml2-dev, using
-```bash 
-sudo apt install libcurl4-openssl-dev
-sudo apt install libssl-dev
-sudo apt install xml2-config
-sudo apt install libxml2-dev
-```
-## Installation on your own Shiny Server
-- This is only possible using a Linux environment (you may use a virtual machine, but this is beyond the scope of this guide). Assuming you are using Ubuntu: Download and install shiny server (https://posit.co/download/shiny-server/). 
-- The easiest way is to run "app_full.R" on a device, let the app download and process all the databases and panels you wish to provide on your server, and then copy the entire panelcat directory (the one that contains "app.R") into the directory /srv/shiny-server/ on your server.
-- By default, shiny server will start one server process listening on port 3838 (this means you will access the panelcat app running on your server by entering e.g. "123.456.789.12:3838/panelcat" (123.456.789.12 being a placeholder for your IP in the network).
-- Accessing this adress will activate the script in the file "app.R" (not "app_full.R").
-- In contrast to the "app_full.R" script, the "app.R" file does not include functions to update the databases and save new analyses permanently. This is useful on a server, where you want to have full control over updates and permanently saved panels (and not the users who access your server via browser!).
-- You *could* delete "app.R", then rename "app_full.R" to "app.R", and then give the shiny app ownership over its own folder: 
+The same R scripts work on Windows after installing R and the matching Rtools if packages need compilation. RStudio is optional. In RStudio, open the repository as a project and run `source("panelcat_packages.R")` once, then use **Run App** on `app.R`.
+
+Package installation is explicit: neither app entry point installs packages, downloads databases, or starts an update during startup. The supplied `.panel` files are enough to compare gene metrics. Exon details, variant tables and new analyses require the corresponding prepared reference files.
+
+For a smaller comparison-only installation, use `Rscript scripts/install_dependencies.R runtime`. Install `all` later to enable analysis and reference maintenance.
+
+## Install on Ubuntu 26.04.1
+
+On a fresh **Ubuntu 26.04 LTS / 26.04.1 amd64 (x86-64) VM**, download or clone this repository, enter its directory, and run:
+
 ```bash
-sudo chown shiny:shiny /srv/shiny-server/panelcat
+bash scripts/install_server.sh --dry-run
+sudo bash scripts/install_server.sh
 ```
-- This *may* enable clients to access your server with the full functionality of permanently saving panels, and performing database updates (this has not been tested). *However*, do so at your own risk, since it may compromise the security of your system.
+
+The installer installs the system build libraries, R from CRAN's Ubuntu repository, the CRAN/Bioconductor packages, and Shiny Server. It deploys the public app to `/srv/shiny-server/panelcat`, keeps panels and references in `/var/lib/panelcat`, and starts the `shiny-server` systemd service. The app is then available at `http://SERVER:3838/panelcat/`. Allow TCP port 3838 in your VM/provider firewall, or use your existing reverse proxy.
+
+The installer uses the [CRAN Ubuntu instructions](https://cran.r-project.org/bin/linux/ubuntu/) and [Posit's Shiny Server installation instructions](https://docs.posit.co/shiny-server/#installation). Posit's binary requires x86-64; an ARM VM is not supported by this installer.
+
+Options:
+
+```bash
+sudo bash scripts/install_server.sh --cores 2 --port 3838
+sudo bash scripts/install_server.sh --runtime-only
+bash scripts/install_server.sh --help
+```
+
+The default installs all dependencies, including maintenance tools and the small test suite. `--cores` limits concurrent package compilation; reduce it to `1` on a small VM. Compiling Bioconductor dependencies can take a substantial amount of time and memory. The application opens much faster than the one-time installation.
+
+Only application code, `.panel` files, and prepared reference files are deployed. Git metadata, local history, raw COSMIC exports and the maintenance entry point are excluded. Application code and stored data are owned by root; the Shiny service can read them, while uploads and new analyses remain private to the browser session. They are downloadable but are not written into the shared catalogue.
+
+Rerunning the installer refreshes deployed code and copies supplied data without deleting older panel/reference files. It backs up the Shiny Server configuration before replacing it. If an existing configuration was not created by this installer, it stops before changing the machine; `--replace-config` explicitly allows replacement after you have reviewed the existing configuration. Existing users are disconnected when the service restarts.
+
+Shiny Server keeps the R worker alive after its first request (`app_idle_timeout 0`) to avoid repeated cold starts. Logs are in `/var/log/shiny-server/panelcat` and `journalctl -u shiny-server`.
+
+The script performs a service-user application check and an HTTP check on the target VM. It has been syntax checked and exercised in dry-run mode during development; a complete installation on a fresh Ubuntu 26.04.1 VM still needs to be verified.
+
+## Reference databases
+
+Existing prepared reference files retain their names and formats:
+
+- `txdb_YYYYMMDD_HHMMSS.rds`: RefSeq exon ranges.
+- `exdb_YYYYMMDD_HHMMSS.rds`: exon metadata.
+- `sqldb_clinvar_YYYYMMDD_HHMMSS`: ClinVar SQLite database.
+- `sqldb_cosmic_YYYYMMDD_HHMMSS`: COSMIC SQLite database.
+- `clvmd5_YYYYMMDD_HHMMSS.rds`: checksum of the prepared ClinVar download.
+
+They are not included in Git. If they exist in the checkout used for installation, the installer copies them. You can also copy prepared files into `/var/lib/panelcat` later and restart `shiny-server`. Ensure the `shiny` user can read them.
+
+To prepare them locally, first obtain a licensed **GRCh37 COSMIC Cancer Mutation Census** TSV from the [COSMIC download service](https://cancer.sanger.ac.uk/cosmic/download) and place `cmc_export.tsv` (or `cmc_export_v98.tsv`, etc.) in `db_ori/`. COSMIC registration and licensing must be handled separately; the installer does not acquire or redistribute that data.
+
+```bash
+Rscript scripts/prepare_references.R
+# Explicitly check/rebuild references later:
+Rscript scripts/prepare_references.R --force
+```
+
+RefSeq and ClinVar are downloaded only by these commands or explicit maintenance actions. COSMIC symbol matching uses HGNChelper's packaged mapping instead of loading Seurat and making one web request per symbol. Ambiguous/unmapped symbols are retained. Updated analyses may therefore differ from historical analyses; existing saved panels are never silently recomputed.
+
+To prepare references on the deployed server:
+
+```bash
+sudo install -m 0640 -o root -g shiny /path/to/cmc_export.tsv /var/lib/panelcat/db_ori/
+sudo env PANELCAT_DATA_DIR=/var/lib/panelcat Rscript /srv/shiny-server/panelcat/scripts/prepare_references.R
+sudo systemctl restart shiny-server
+```
+
+Use `PANELCAT_COSMIC_FILE=/absolute/path/to/export.tsv` if multiple source exports are present. `PANELCAT_DATA_DIR` can point either entry point at a separate data directory; it must contain `panels/`, optional `db_ori/`, and the prepared reference files. The directory must exist. Reference caches are read lazily and shared across sessions in a worker; restart after replacing files externally or publishing new panels.
+
+For local maintenance with a UI:
+
+```bash
+Rscript -e 'shiny::runApp("app_full.R")'
+```
+
+This uses the same application as `app.R`, with persistent saving and **UPDATE ALL** enabled. Keep it local. Updates create new timestamped panel versions and refresh the current session. A public deployment always runs `app.R`, whose server does not register the update handler.
+
 ## New panel analysis
-- PanelCat uses hg19 (GRCh37) based databases. Please ensure that your target region file is also hg19 (GRCh37) based.
-- To analyse a new panel, go to the "NewPanel" tab. Target regions need to be provided as a tab-separated table (typically .bed or .txt) that includes the following columns: Chromosome, Start, Stop (e.g. chr1	27100287	27100394). Additional columns may be present.
-- Note that the chromosome ID needs the "chr" prefix, e.g. "chr1" (not "1"), or "chrX" (not "X").
-- If the software does not automatically detect the first row of the coordinates, a start row (and optionally, a stop row) may be specified by entering the row numbers seperated by a comma (eg. "5" or "5,250")
-- If the first three columns of the table do not exactly match the columns Chromosome, Start, Stop (in this order), specify the column number and order (e.g. "2,3,1")
-- Optionally, provide a mask file (again .bed or .txt) in the same manner as the target regions file.
-- Press "start". Once completed, the panel analyses will be either permanently stored within the "panels" subfolder (when using "App_full.R"), or only temporarily available within the current R session / Shiny server instance (App.R). When using App.R, you can download the analysis result, and upload it to the software at a later time.
-## Advanced
-- Analysed panels are stored in the "panels" subfolder.
-- Every time panels are analysed or updated, a new file or version of a file is created. These files can be manually removed, replaced, etc.
-- PanelCAT will load the most recent version of each panel analysis upon start.
-- In case the most recent panel analyses were not all analyzed using the same reference databases, a warning will be issued on startup. This problem can be solved by updating all panels.
-- In case panel analyses were not all analyzed using the same version of PanelCat, an error will be issued on startup. This problem can be solved by first updating all panels analyzed with the outdated version using the newer panelcat version, and then adding the newer panels. Alternatively, it is possible to perform new analyses of each panel (this may be easier)
+
+Use GRCh37/hg19 target regions. Upload a tab-separated BED/text file with chromosome, start, end columns. Chromosomes need the `chr` prefix. Extra columns are allowed; specify the desired column order when needed. For files with header/metadata lines, specify the first data row (or `start,end`). Invalid rows, columns and coordinates produce an error before analysis starts.
+
+The **Zero-Indexed** checkbox applies to both the target and mask file: BED start coordinates are converted to one-based inclusive starts once, while end coordinates stay unchanged. Choose a unique panel abbreviation and optionally a full name. After analysis, download the `.panel` result if you want to keep it. Uploading a processed panel adds it only to your session, even in maintenance mode; new analyses in `app_full.R` are saved to the catalogue.
+
+Existing processed panels remain unchanged. The newest `name_YYYYMMDD_HHMMSS.panel` is loaded for each filename prefix, including names with underscores. Incompatible or corrupt files are skipped with a warning instead of preventing the app from opening. The current supported panel format is version 29.
+
+Old processed masks may reflect historical coordinate handling. Re-analysis from the original BED inputs is needed to apply the corrected zero-based conversion; **UPDATE ALL** reuses stored normalised coordinates and cannot infer or repair historical input conventions.
+
+## Development
+
+```bash
+Rscript tests/run_tests.R
+Rscript scripts/benchmark_startup.R
+bash -n scripts/install_server.sh
+bash scripts/install_server.sh --dry-run
+```
+
+The tests use bundled panels and tiny temporary reference fixtures; they do not download data or modify the real catalogue. See [the review and validation notes](docs/code-review.md) for findings, measurements and remaining work.
+
+`app.R` and `app_full.R` are thin entry points. `R/bootstrap.R` wires together the dependency list, panel catalogue, lazy reference store, UI, server output groups, analysis function and maintenance tools. UI comparisons do not require loading Bioconductor. New analysis and UPDATE ALL share `R/analysis.R` and continue to produce the existing `.panel` list structure. A data-model migration is deliberately deferred.

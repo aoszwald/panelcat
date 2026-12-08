@@ -1,0 +1,10 @@
+#!/usr/bin/env Rscript
+file_arg <- grep("^--file=", commandArgs(), value = TRUE)
+root <- dirname(dirname(normalizePath(sub("^--file=", "", file_arg[1]))))
+source(file.path(root, "R", "bootstrap.R"))
+code <- panelcat_load_code(root)
+code$panelcat_load_packages()
+directory <- Sys.getenv("PANELCAT_DATA_DIR", root)
+refs <- code$panelcat_references(directory)
+code$panelcat_prepare_references(refs, force = "--force" %in% commandArgs(trailingOnly = TRUE))
+cat("Reference databases are ready in ", directory, ". Restart the app to use them.\n", sep = "")
