@@ -4,7 +4,7 @@ panelcat_ui <- function(admin = FALSE) {
 
   fluidPage(
     useShinyjs(),
-    tags$head(tags$style(HTML(css, "pre { white-space: pre-wrap; word-break: keep-all; }"))),
+    tags$head(tags$style(HTML(css, "pre { white-space: pre-wrap; word-break: keep-all; }", panelcat_disclaimer_css()))),
     headerPanel("PanelCat - GrCh37 (Research use only)"),
     sidebarPanel(
       conditionalPanel(

@@ -4,7 +4,7 @@ panelcat_load_code <- function(root = ".") {
   env <- new.env(parent = globalenv())
   files <- c(
     "dependencies.R", "panel_format.R", "panels.R", "helpers.R", "references.R", "analysis.R",
-    "maintenance.R", "ui.R", "server_help.R", "server_metrics.R",
+    "maintenance.R", "disclaimer.R", "ui.R", "server_help.R", "server_metrics.R",
     "server_tables.R", "server_analysis.R", "server.R"
   )
   for (file in files) sys.source(file.path(root, "R", file), envir = env)
